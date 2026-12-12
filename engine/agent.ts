@@ -28,6 +28,8 @@ export type SessionOptions = {
   approve?: (tool: string, args: Record<string, unknown>) => Promise<boolean>;
   onEvent?: (e: AgentEvent) => void;
   maxSteps?: number;
+  /** Extra system-prompt text from the host (server ports, conventions). */
+  extraPrompt?: string;
 };
 
 export type SessionState = { messages: Msg[]; mode: Mode; model: string; usage: Usage; plan?: unknown };
@@ -53,6 +55,11 @@ export class Session {
 
   private emit(e: AgentEvent) {
     this.opts.onEvent?.(e);
+  }
+
+  /** Provider keys changed in the host's settings. */
+  setEnv(env: Env) {
+    this.opts.env = env;
   }
 
   set onEvent(fn: ((e: AgentEvent) => void) | undefined) {
@@ -128,7 +135,7 @@ export class Session {
       const max = this.opts.maxSteps ?? 120;
       for (let step = 0; step < max; step++) {
         const tools = this.tools();
-        const system = await systemPrompt({ root: this.root, mode: this.mode, mcp: this.opts.mcp?.names() });
+        const system = await systemPrompt({ root: this.root, mode: this.mode, mcp: this.opts.mcp?.names(), extra: this.opts.extraPrompt });
         const r = await complete({
           model: this.model,
           messages: [{ role: 'system', content: system }, ...compact(this.messages)],

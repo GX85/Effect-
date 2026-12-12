@@ -1,0 +1,40 @@
+# Effect on your own server:
+#   cp .env.example .env    # add OPENROUTER_API_KEY (free) and optionally EFFECT_TOKEN
+#   docker compose up -d
+# Open http://<server>:8787 and sign in with the token printed in `docker compose logs effect`.
+#
+# Local models without limits (Effect Local):
+#   docker compose --profile local up -d
+#   docker compose exec ollama ollama pull qwen3-coder
+services:
+  effect:
+    build: .
+    image: effect-server:latest
+    restart: unless-stopped
+    ports:
+      - "${EFFECT_PORT:-8787}:8787"
+      - "5100-5110:5100-5110"   # dev servers started by the agent
+    environment:
+      EFFECT_TOKEN: ${EFFECT_TOKEN:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3-coder}
+      OPENAI_COMPAT_URL: ${OPENAI_COMPAT_URL:-}
+      OPENAI_COMPAT_KEY: ${OPENAI_COMPAT_KEY:-}
+    volumes:
+      - effect-data:/data
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["local"]
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+
+volumes:
+  effect-data:
+  ollama:
