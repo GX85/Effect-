@@ -16,7 +16,8 @@
     "lint": "oxlint app components/focus components/effect lib hooks/use-reduced-motion.ts",
     "format": "oxfmt",
     "preview:local": "node scripts/preview-local.mjs",
-    "test:engine": "node --test engine/test/*.test.ts"
+    "test:engine": "node --test engine/test/*.test.ts",
+    "cli": "node cli/effect.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",
@@ -65,5 +66,8 @@
     "vite": "8.0.13",
     "wrangler": "4.92.0"
   },
-  "type": "module"
+  "type": "module",
+  "bin": {
+    "effect": "./cli/effect.ts"
+  }
 }
