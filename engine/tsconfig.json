@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["node"], "incremental": false, "noEmit": true, "target": "ES2022", "lib": ["esnext", "dom"] },
+  "include": ["./**/*.ts", "../server/**/*.ts", "../cli/**/*.ts"]
+}
