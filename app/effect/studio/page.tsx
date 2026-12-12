@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import SiteStudio from '@/components/effect/studio/SiteStudio';
+import DevStudio from '@/components/effect/dev/Studio';
+import '@/components/effect/dev/studio.css';
 
 export const metadata: Metadata = {
   title: 'Студия — Effect',
-  description: 'Опишите проект словами — агенты Effect спроектируют, нарисуют, напишут и проверят сайт, игру, приложение или презентацию.',
+  description: 'Бесплатный ИИ-разработчик: обсуждает задачу, предлагает план, пишет код, запускает и проверяет проекты на вашем сервере.',
   icons: { icon: '/effect/icon.svg' },
 };
 
@@ -14,5 +15,5 @@ export const viewport: Viewport = {
 };
 
 export default function Page() {
-  return <SiteStudio />;
+  return <DevStudio />;
 }

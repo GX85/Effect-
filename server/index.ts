@@ -8,12 +8,13 @@ import { cors } from 'hono/cors';
 import { getCookie, setCookie } from 'hono/cookie';
 import { serve, upgradeWebSocket } from '@hono/node-server';
 import { WebSocketServer } from 'ws';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { promises as fs } from 'node:fs';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { Session } from '../engine/agent.ts';
 import { lineup, findModel } from '../engine/models.ts';
 import { PROVIDERS, isConfigured, usableRefs, type ContentPart } from '../engine/providers.ts';
@@ -162,9 +163,20 @@ function persist(id: string) {
 }
 
 // ── terminal ────────────────────────────────────────────────────────────────
+const PTY_HELPER = fileURLToPath(new URL('./shell-pty.py', import.meta.url));
+const HAS_PYTHON = spawnSync('python3', ['--version']).status === 0;
+
+/** A login shell on a real pseudo-terminal. With python3 the helper also
+ *  resizes it silently (fd 3); otherwise `script` gives a fixed-size pty. */
 function spawnShell(cwd: string): ChildProcess {
-  // `script` allocates a pseudo-terminal so interactive programs behave.
-  return spawn('script', ['-qfc', 'bash -l', '/dev/null'], { cwd, env: { ...process.env, TERM: 'xterm-256color', COLUMNS: '120', LINES: '30' } });
+  const env = { ...process.env, TERM: 'xterm-256color', COLUMNS: '120', LINES: '30' };
+  if (HAS_PYTHON) return spawn('python3', ['-I', '-u', PTY_HELPER], { cwd, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+  return spawn('script', ['-qfc', 'bash -l', '/dev/null'], { cwd, env });
+}
+
+function resizeShell(sh: ChildProcess, cols: number, rows: number) {
+  const ctrl = sh.stdio[3] as NodeJS.WritableStream | null | undefined;
+  if (ctrl) ctrl.write(`${cols} ${rows}\n`);
 }
 
 // ── app ─────────────────────────────────────────────────────────────────────
@@ -388,15 +400,22 @@ app.get(
       onOpen(_e, ws) {
         if (!findProject(id)) return ws.close(4404, 'no project');
         sh = spawnShell(projectDir(id));
-        sh.stdout!.on('data', (b: Buffer) => ws.send(b.toString()));
-        sh.stderr!.on('data', (b: Buffer) => ws.send(b.toString()));
+        // A closed browser tab tears the pipes down mid-read; that must never
+        // take the whole server with it.
+        for (const stream of sh.stdio) stream?.on('error', () => {});
+        sh.on('error', () => ws.close());
+        const out = (b: Buffer) => {
+          if (ws.readyState === 1) ws.send(b.toString());
+        };
+        sh.stdout!.on('data', out);
+        sh.stderr!.on('data', out);
         sh.on('close', () => ws.close());
       },
       onMessage(e) {
         const data = String(e.data);
         if (data.startsWith('\u0000resize:')) {
           const [cols, rows] = data.slice(8).split('x').map(Number);
-          if (cols > 0 && rows > 0) sh?.stdin!.write(`stty cols ${cols} rows ${rows}\n`);
+          if (sh && cols > 0 && rows > 0 && cols < 1000 && rows < 1000) resizeShell(sh, cols, rows);
           return;
         }
         sh?.stdin!.write(data);

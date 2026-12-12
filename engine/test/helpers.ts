@@ -16,7 +16,7 @@ export function fakeFetch(replies: Reply[]) {
     if (!r) throw new Error('fakeFetch: no more replies');
     if ('status' in r) return new Response(r.body ?? JSON.stringify({ error: { message: 'fake error' } }), { status: r.status });
     const chunks: string[] = [];
-    if (r.text) for (const part of r.text.match(/.{1,8}/gs) ?? []) chunks.push(JSON.stringify({ choices: [{ delta: { content: part } }] }));
+    if (r.text) for (const part of r.text.match(/[\s\S]{1,8}/g) ?? []) chunks.push(JSON.stringify({ choices: [{ delta: { content: part } }] }));
     (r.tools ?? []).forEach((t, i) => {
       chunks.push(JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: i, id: `c${requests.length}_${i}`, function: { name: t.name, arguments: '' } }] } }] }));
       chunks.push(JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: i, function: { arguments: JSON.stringify(t.args) } }] } }] }));

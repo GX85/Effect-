@@ -33,7 +33,7 @@ const cookie = 'effect_token=' + TOKEN;
 
 async function newProject(): Promise<string> {
   const r = await fetch(BASE + '/api/projects', { method: 'POST', headers: bearer, body: JSON.stringify({ name: 't' }) });
-  return (await r.json()).id;
+  return ((await r.json()) as { id: string }).id;
 }
 
 test('API needs the token', async () => {
@@ -78,7 +78,7 @@ test('agent socket refuses a cookie from a foreign origin', async () => {
 test('previews need the project key and run sandboxed', async () => {
   const id = await newProject();
   await fetch(BASE + `/api/projects/${id}/file`, { method: 'PUT', headers: bearer, body: JSON.stringify({ path: 'index.html', content: '<h1>hi</h1>' }) });
-  const { preview } = await (await fetch(BASE + `/api/projects/${id}/session`, { headers: bearer })).json();
+  const { preview } = (await (await fetch(BASE + `/api/projects/${id}/session`, { headers: bearer })).json()) as { preview: string };
   assert.equal((await fetch(BASE + `/p/${id}/wrongkey/`)).status, 404);
   const ok = await fetch(BASE + preview);
   assert.equal(ok.status, 200);
@@ -91,5 +91,33 @@ test('file API stays inside the project', async () => {
   const id = await newProject();
   const r = await fetch(BASE + `/api/projects/${id}/file?path=../../meta/token`, { headers: bearer });
   assert.equal(r.status, 404);
-  assert.match((await r.json()).error, /вне проекта/);
+  assert.match(((await r.json()) as { error: string }).error, /вне проекта/);
+});
+
+test('terminal resizes silently and survives an abrupt disconnect', async () => {
+  const id = await newProject();
+  const ws = new WebSocket(`ws://localhost:${PORT}/api/projects/${id}/terminal?token=${TOKEN}`);
+  let out = '';
+  ws.on('message', (d) => (out += d.toString()));
+  await new Promise((r) => ws.on('open', r));
+  ws.send('\u0000resize:97x31');
+  await new Promise((r) => setTimeout(r, 300));
+  ws.send('stty size; echo DONE_$((40+2))\n');
+  for (let i = 0; i < 50 && !out.includes('DONE_42'); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.match(out, /31 97/);
+  assert.doesNotMatch(out, /stty cols/);
+  ws.terminate();
+  // Tabs close while input is still in flight; the shell dies with it unread,
+  // which resets the pipes under the server.
+  for (let i = 0; i < 6; i++) {
+    const t = new WebSocket(`ws://localhost:${PORT}/api/projects/${id}/terminal?token=${TOKEN}`);
+    await new Promise((r) => t.on('open', r));
+    await new Promise((r) => setTimeout(r, 150));
+    for (let k = 0; k < 20; k++) t.send(`\u0000resize:${80 + k}x${24 + k}`);
+    t.send('x'.repeat(300_000));
+    if (i % 2) t.terminate();
+    else t.close();
+  }
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal((await fetch(BASE + '/api/health')).status, 200);
 });
