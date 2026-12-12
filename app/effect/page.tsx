@@ -1,9 +1,13 @@
 import type { Metadata, Viewport } from 'next';
-import EffectHome from '@/components/effect/EffectHome';
+import { Spectral } from 'next/font/google';
+import Landing from '@/components/effect/landing/Landing';
+import '@/components/effect/landing/landing.css';
 
-const title = 'Effect — сайты, лендинги, презентации и игры из одной фразы';
+const display = Spectral({ variable: '--font-lx-display', subsets: ['latin', 'cyrillic'], weight: ['200', '300'] });
+
+const title = 'Effect — бесплатный ИИ-разработчик на вашем сервере';
 const description =
-  'Effect от Prism: бесплатный конструктор на основе Focus. Опишите идею — и получите сайт, лендинг, презентацию или игру за секунду.';
+  'Effect обсуждает задачу, показывает план, пишет код, запускает и проверяет проект. Лучшие бесплатные модели, свой сервер через Docker.';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://focus-nine-chi.vercel.app'),
@@ -28,5 +32,9 @@ export const viewport: Viewport = {
 };
 
 export default function Page() {
-  return <EffectHome />;
+  return (
+    <div className={display.variable}>
+      <Landing />
+    </div>
+  );
 }
