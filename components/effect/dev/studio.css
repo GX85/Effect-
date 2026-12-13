@@ -1832,6 +1832,40 @@ button.dx-title:hover {
   }
 }
 
+/* press feedback and plan card arrival */
+.dx-btn {
+  transition: background 0.15s, border-color 0.15s, transform 0.12s ease-out;
+}
+.dx-btn:active:not(:disabled),
+.dx-send:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.dx-feed-in > .dx-plan,
+.dx-feed-in > .dx-ask {
+  animation: dx-plan-in 0.35s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.dx-plan-steps li {
+  animation: dx-in 0.3s ease-out both;
+}
+.dx-plan-steps li:nth-child(2) {
+  animation-delay: 40ms;
+}
+.dx-plan-steps li:nth-child(3) {
+  animation-delay: 80ms;
+}
+.dx-plan-steps li:nth-child(4) {
+  animation-delay: 120ms;
+}
+.dx-plan-steps li:nth-child(n + 5) {
+  animation-delay: 160ms;
+}
+@keyframes dx-plan-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dx-app *,
   .dx-modal-back * {
