@@ -465,12 +465,13 @@ app.get('/p/:id/:key', (c) => c.redirect(`/p/${c.req.param('id')}/${c.req.param(
 app.get('*', (c) => {
   if (!existsSync(STATIC)) return c.text('Effect Server работает. Соберите интерфейс: npm run build:static', 200);
   const p = decodeURIComponent(c.req.path);
+  // An Effect server opens on Effect: the landing, with the studio one click away.
+  if (p === '/') return c.redirect('/effect');
   const target = resolve(STATIC, '.' + p);
   if (!target.startsWith(STATIC)) return c.text('Неверный путь', 400);
   for (const cand of [target, target + '.html', join(target, 'index.html')]) {
     if (existsSync(cand) && statSync(cand).isFile()) return fileResponse(cand)!;
   }
-  if (p === '/') return c.redirect('/effect');
   return fileResponse(join(STATIC, '404.html')) ?? c.text('Not found', 404);
 });
 
