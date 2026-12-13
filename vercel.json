@@ -16,7 +16,17 @@
   "redirects": [
     {
       "source": "/",
-      "destination": "/effect",
+      "destination": "https://effect-a8cv.onrender.com/effect",
+      "permanent": false
+    },
+    {
+      "source": "/effect",
+      "destination": "https://effect-a8cv.onrender.com/effect",
+      "permanent": false
+    },
+    {
+      "source": "/effect/:path*",
+      "destination": "https://effect-a8cv.onrender.com/effect/:path*",
       "permanent": false
     }
   ]
