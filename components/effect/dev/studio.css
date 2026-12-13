@@ -124,6 +124,33 @@ html.dx-root body {
 .dx-login-card input {
   width: 100%;
 }
+.dx-login-card {
+  animation: dx-plan-in 0.4s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.dx-install {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--raise);
+  font-size: 13px;
+}
+.dx-install summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  color: var(--muted);
+}
+.dx-install pre {
+  margin: 0;
+  padding: 0 14px 10px;
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.dx-install p {
+  padding: 0 14px 12px;
+  font-size: 12px;
+}
 .dx-err-text {
   color: var(--err);
   font-size: 13px;

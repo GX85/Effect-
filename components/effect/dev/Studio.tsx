@@ -22,10 +22,12 @@ function relTime(t: number) {
   return `${Math.floor(s / 86400)} д`;
 }
 
-function Login({ onDone }: { onDone: () => void }) {
+const INSTALL_CMD = 'git clone https://github.com/GX85/Effect- effect && cd effect\ncp .env.example .env\ndocker compose up -d';
+
+function Login({ onDone, noServer = false }: { onDone: () => void; noServer?: boolean }) {
   const [token, setToken] = useState('');
   const [url, setUrl] = useState('');
-  const [other, setOther] = useState(false);
+  const [other, setOther] = useState(noServer);
   const [err, setErr] = useState('');
   return (
     <div className="dx-login">
@@ -38,22 +40,45 @@ function Login({ onDone }: { onDone: () => void }) {
             await login(token.trim(), other ? url.trim() : '');
             onDone();
           } catch (x) {
-            setErr((x as Error).message);
+            const m = (x as Error).message;
+            setErr(x instanceof TypeError ? 'Сервер не отвечает. Проверьте адрес и что сервер запущен.' : m);
           }
         }}
       >
         <Mark size={36} />
-        <h1>Effect</h1>
-        <p className="dx-muted">Введите токен доступа к серверу. Он печатается при запуске: <code>docker compose logs effect</code></p>
+        <h1>{noServer ? 'Подключите сервер Effect' : 'Effect'}</h1>
+        {noServer ? (
+          <>
+            <p className="dx-muted">
+              Агент пишет код и запускает команды на вашем сервере, а этот сайт только показывает интерфейс. Укажите адрес
+              своего сервера и токен из <code>docker compose logs effect</code>.
+            </p>
+            <details className="dx-install">
+              <summary>Сервера ещё нет? Установка на любой VPS с Docker</summary>
+              <pre>
+                <code>{INSTALL_CMD}</code>
+              </pre>
+              <p className="dx-muted">В файл .env вставьте бесплатный ключ OpenRouter. Студия будет на порту 8787.</p>
+            </details>
+          </>
+        ) : (
+          <p className="dx-muted">Введите токен доступа к серверу. Он печатается при запуске: <code>docker compose logs effect</code></p>
+        )}
         <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Токен доступа" autoFocus aria-label="Токен доступа" />
         {other ? <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://effect.мой-сервер.ru" aria-label="Адрес сервера" /> : null}
         {err ? <p className="dx-err-text">{err}</p> : null}
-        <button type="submit" className="dx-btn primary wide" disabled={!token.trim()}>
+        <button type="submit" className="dx-btn primary wide" disabled={!token.trim() || (other && !url.trim())}>
           Войти
         </button>
-        <button type="button" className="dx-link" onClick={() => setOther((o) => !o)}>
-          {other ? 'Этот сервер' : 'Подключиться к другому серверу'}
-        </button>
+        {noServer ? (
+          <a className="dx-link" href="/effect">
+            Вернуться на главную
+          </a>
+        ) : (
+          <button type="button" className="dx-link" onClick={() => setOther((o) => !o)}>
+            {other ? 'Этот сервер' : 'Подключиться к другому серверу'}
+          </button>
+        )}
       </form>
     </div>
   );
@@ -228,7 +253,8 @@ function Composer({
 }
 
 export default function DevStudio() {
-  const [auth, setAuth] = useState<'checking' | 'need' | 'ok'>('checking');
+  // 'noserver': nothing answers the API here (e.g. the static site on Vercel), so ask for a server.
+  const [auth, setAuth] = useState<'checking' | 'need' | 'noserver' | 'ok'>('checking');
   const [status, setStatus] = useState<Status | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [pid, setPid] = useState<string | null>(null);
@@ -256,7 +282,11 @@ export default function DevStudio() {
       setAuth('ok');
     } catch (e) {
       if (e instanceof AuthError) setAuth('need');
-      else setError((e as Error).message);
+      else {
+        // Before the first successful load, any other failure means there is no server to talk to.
+        setAuth((a) => (a === 'ok' ? a : 'noserver'));
+        setError((e as Error).message);
+      }
     }
   }, []);
 
@@ -343,6 +373,7 @@ export default function DevStudio() {
 
   if (auth === 'checking') return <div className="dx-boot"><Mark size={40} /></div>;
   if (auth === 'need') return <Login onDone={refresh} />;
+  if (auth === 'noserver') return <Login onDone={refresh} noServer />;
 
   return (
     <div className={`dx-app${sidebar ? '' : ' no-side'}${pid && wsOpen ? ' with-ws' : ''}`}>
