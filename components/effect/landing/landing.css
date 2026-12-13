@@ -557,10 +557,192 @@ html.lx-root body {
   .lx-cmd code {
     font-size: 13px;
   }
+  .lx-foot {
+    gap: 12px 20px;
+  }
+  .lx-foot span {
+    flex-basis: 100%;
+  }
+}
+
+/* ---------- motion ----------
+   Hidden start states live only under no-preference and behind html.lx-anim
+   (set by JS), so without JS or with reduced motion everything is visible. */
+:root {
+  --lx-out: cubic-bezier(0.19, 1, 0.22, 1);
+}
+.lx-btn,
+.lx-nav-cta,
+.lx-copy {
+  transition: background 0.15s ease, box-shadow 0.25s ease, transform 0.15s ease-out;
+}
+.lx-btn:active,
+.lx-nav-cta:active,
+.lx-copy:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lx-btn:hover {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6), 0 12px 48px rgba(255, 255, 255, 0.22);
+  }
+}
+.lx-ray {
+  position: relative;
+  transform-origin: left center;
+}
+.lx-ray::after {
+  content: '';
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 0;
+  width: 22%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #fff, transparent);
+  opacity: 0;
+}
+.lx-faq details[open] p {
+  animation: lx-rise 0.3s ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* hero: staggered entrance on load */
+  .lx-nav {
+    animation: lx-drop 0.9s var(--lx-out) 0.1s both;
+  }
+  .lx-hero-copy > * {
+    animation: lx-rise-blur 1.1s var(--lx-out) both;
+  }
+  .lx-hero-copy > :nth-child(1) {
+    animation-delay: 0.25s;
+  }
+  .lx-hero-copy > :nth-child(2) {
+    animation-delay: 0.4s;
+  }
+  .lx-hero-copy > :nth-child(3) {
+    animation-delay: 0.55s;
+  }
+  .lx-hint {
+    animation: lx-fade 1.2s ease-out 1.4s both;
+  }
+
+  /* hero copy drifts up and fades as the page scrolls away from it */
+  @supports (animation-timeline: scroll()) {
+    .lx-hero-copy {
+      animation: lx-hero-away linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 90vh;
+    }
+  }
+
+  /* scroll reveal */
+  html.lx-anim [data-reveal] {
+    opacity: 0;
+    transform: translateY(32px);
+    transition: opacity 0.9s var(--lx-out), transform 1.1s var(--lx-out);
+    transition-delay: calc(var(--i, 0) * 90ms);
+  }
+  html.lx-anim [data-reveal].in {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* studio shot tilts up into place, the beam on its edge opens from the centre */
+  html.lx-anim .lx-shot[data-reveal] {
+    transform: perspective(1600px) rotateX(16deg) translateY(80px) scale(0.94);
+    transform-origin: 50% 0;
+    transition-duration: 1s, 1.4s;
+  }
+  html.lx-anim .lx-shot[data-reveal].in {
+    transform: none;
+  }
+  html.lx-anim .lx-shot::before {
+    transform: scaleX(0);
+    transition: transform 1.4s var(--lx-out) 0.5s;
+  }
+  html.lx-anim .lx-shot.in::before {
+    transform: none;
+  }
+
+  /* each model's ray is drawn from the prism side, then a glint runs along it */
+  html.lx-anim .lx-rays li .lx-ray {
+    transform: scaleX(0);
+    transition: transform 1.2s var(--lx-out);
+    transition-delay: calc(var(--i, 0) * 110ms + 150ms);
+  }
+  html.lx-anim .lx-rays li.in .lx-ray {
+    transform: none;
+  }
+  html.lx-anim .lx-rays li.in .lx-ray::after {
+    animation: lx-glint 4.5s linear infinite;
+    animation-delay: calc(var(--i, 0) * 0.4s + 1.4s);
+  }
+
+  /* step numbers light up as they arrive */
+  html.lx-anim .lx-steps li::before {
+    transition: color 1.2s ease 0.4s;
+  }
+  html.lx-anim .lx-steps li.in::before {
+    color: var(--paper);
+  }
+}
+
+@keyframes lx-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+@keyframes lx-rise-blur {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+    filter: blur(10px);
+  }
+}
+@keyframes lx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes lx-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes lx-hero-away {
+  to {
+    opacity: 0;
+    transform: translateY(-12vh);
+  }
+}
+@keyframes lx-glint {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  8% {
+    opacity: 0.9;
+  }
+  30% {
+    opacity: 0;
+    transform: translateX(460%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(460%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lx-canvas {
+  .lx-canvas,
+  .lx-btn,
+  .lx-nav-cta,
+  .lx-copy {
     transition: none;
+  }
+  .lx-faq details[open] p {
+    animation: none;
   }
 }

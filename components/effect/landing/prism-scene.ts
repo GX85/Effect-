@@ -364,9 +364,9 @@ export function mountPrism(canvas: HTMLCanvasElement, opts: { reducedMotion: boo
     composer.setPixelRatio(dpr);
     composer.setSize(w, hh);
     camera.aspect = w / hh;
-    camera.position.z = narrow ? 27 : 16;
+    camera.position.z = narrow ? 33 : 16;
     camera.updateProjectionMatrix();
-    if (narrow) (centre.x = -0.5), (centre.y = 4.0);
+    if (narrow) (centre.x = 0), (centre.y = 5.6);
     else (centre.x = w / hh > 1.9 ? 4.6 : 3.4), (centre.y = 0.6);
     prism.position.set(centre.x, centre.y, 0);
     if (opts.reducedMotion) frame(0);
@@ -411,8 +411,8 @@ export function mountPrism(canvas: HTMLCanvasElement, opts: { reducedMotion: boo
     const idle = performance.now() - pointer.last > 2600;
     if (idle && !opts.reducedMotion) {
       // A slow sweep so the light keeps moving on touch screens and at rest.
-      pointer.tx = narrow ? -0.6 + Math.sin(t * 0.35) * 0.3 : -0.62 + Math.sin(t * 0.3) * 0.18;
-      pointer.ty = narrow ? 0.62 + Math.sin(t * 0.5) * 0.2 : 0.08 + Math.sin(t * 0.47) * 0.42;
+      pointer.tx = narrow ? -0.95 + Math.sin(t * 0.35) * 0.05 : -0.62 + Math.sin(t * 0.3) * 0.18;
+      pointer.ty = narrow ? 0.5 + Math.sin(t * 0.5) * 0.12 : 0.08 + Math.sin(t * 0.47) * 0.42;
     }
     const k = opts.reducedMotion ? 1 : 0.07;
     pointer.x += (pointer.tx - pointer.x) * k;
@@ -422,7 +422,7 @@ export function mountPrism(canvas: HTMLCanvasElement, opts: { reducedMotion: boo
     camera.position.x += (pointer.x * 0.6 - camera.position.x) * 0.05;
     camera.position.y += (pointer.y * 0.4 - camera.position.y) * 0.05;
     glassUniforms.uStreak.value = prism.position.x * 0.8 + prism.position.y + camera.position.x * 2.2 + Math.sin(t * 0.2) * 0.6;
-    camera.lookAt(narrow ? 0 : 1.2, narrow ? 2.2 : 0.2, 0);
+    camera.lookAt(narrow ? 0 : 1.2, narrow ? 2.6 : 0.2, 0);
     prism.rotation.y = Math.sin(t * 0.25) * 0.06 + pointer.x * 0.04;
     dust.rotation.y = t * 0.01;
 

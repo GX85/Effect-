@@ -116,8 +116,25 @@ function Hero() {
 
 export default function Landing() {
   useEffect(() => {
-    document.documentElement.classList.add('lx-root');
-    return () => document.documentElement.classList.remove('lx-root');
+    const root = document.documentElement;
+    root.classList.add('lx-root', 'lx-anim');
+    // Scroll reveal: each [data-reveal] gets .in once it enters the viewport.
+    const items = Array.from(document.querySelectorAll<HTMLElement>('.lx [data-reveal]'));
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          e.target.classList.add('in');
+          io.unobserve(e.target);
+        }
+      },
+      { rootMargin: '0px 0px -12% 0px' },
+    );
+    items.forEach((el) => io.observe(el));
+    return () => {
+      io.disconnect();
+      root.classList.remove('lx-root', 'lx-anim');
+    };
   }, []);
   return (
     <div className="lx">
@@ -143,30 +160,30 @@ export default function Landing() {
 
       <main id="lx-main">
         <section className="lx-product" aria-labelledby="lx-product-title">
-          <div className="lx-product-copy">
+          <div className="lx-product-copy" data-reveal>
             <h2 id="lx-product-title">Знакомый интерфейс. Проект целиком.</h2>
             <p>
               Слева разговор с агентом: вопросы, план, каждый шаг с изменениями. Справа живой проект: превью, файлы с редактором,
               список изменений и настоящий терминал.
             </p>
           </div>
-          <figure className="lx-shot">
+          <figure className="lx-shot" data-reveal>
             <img src="/effect/studio.webp" width={2880} height={1800} alt="Студия Effect: слева лента агента с одобренным планом, справа превью готового лендинга" loading="lazy" />
           </figure>
         </section>
 
         <section className="lx-how" id="how" aria-labelledby="lx-how-title">
-          <h2 id="lx-how-title">Сначала план, потом код</h2>
+          <h2 id="lx-how-title" data-reveal>Сначала план, потом код</h2>
           <ol className="lx-steps">
-            <li>
+            <li data-reveal style={{ ['--i' as string]: 0 }}>
               <h3>Разговор</h3>
               <p>Если задача неясна, Effect задаёт вопросы с готовыми вариантами ответа. Читает проект, прежде чем что-то предлагать.</p>
             </li>
-            <li>
+            <li data-reveal style={{ ['--i' as string]: 1 }}>
               <h3>План</h3>
               <p>Шаги и файлы, которые изменятся. Пока вы не нажмёте «Выполнить план», в проекте ничего не меняется.</p>
             </li>
-            <li>
+            <li data-reveal style={{ ['--i' as string]: 2 }}>
               <h3>Работа и проверка</h3>
               <p>Пишет код, запускает команды и смотрит на результат. Если тест упал или страница выглядит не так, исправляет сам.</p>
             </li>
@@ -174,7 +191,7 @@ export default function Landing() {
         </section>
 
         <section className="lx-models" id="models" aria-labelledby="lx-models-title">
-          <div className="lx-models-head">
+          <div className="lx-models-head" data-reveal>
             <h2 id="lx-models-title">Пять бесплатных моделей</h2>
             <p>
               Под каждым именем лучшие бесплатные модели своего класса. Если одна недоступна, Effect переключается на
@@ -182,22 +199,22 @@ export default function Landing() {
             </p>
           </div>
           <ul className="lx-rays">
-            {MODELS.map((m) => (
-              <li key={m.name} style={{ ['--ray' as string]: m.color }}>
+            {MODELS.map((m, i) => (
+              <li key={m.name} data-reveal style={{ ['--ray' as string]: m.color, ['--i' as string]: i }}>
                 <span className="lx-ray" aria-hidden="true" />
                 <b>Effect {m.name}</b>
                 <span>{m.use}</span>
               </li>
             ))}
           </ul>
-          <p className="lx-pro">Со своим ключом Anthropic добавляются Astrolabe, Compass и Spyglass.</p>
+          <p className="lx-pro" data-reveal>Со своим ключом Anthropic добавляются Astrolabe, Compass и Spyglass.</p>
         </section>
 
         <section className="lx-abilities" aria-labelledby="lx-abilities-title">
-          <h2 id="lx-abilities-title">Что он умеет</h2>
+          <h2 id="lx-abilities-title" data-reveal>Что он умеет</h2>
           <dl>
-            {ABILITIES.map(([t, d]) => (
-              <div key={t}>
+            {ABILITIES.map(([t, d], i) => (
+              <div key={t} data-reveal style={{ ['--i' as string]: i % 2 }}>
                 <dt>{t}</dt>
                 <dd>{d}</dd>
               </div>
@@ -206,7 +223,7 @@ export default function Landing() {
         </section>
 
         <section className="lx-server" id="server" aria-labelledby="lx-server-title">
-          <div>
+          <div data-reveal>
             <h2 id="lx-server-title">Ваш сервер, ваши ключи</h2>
             <p>
               Три команды на любом VPS с Docker. Откройте адрес сервера на порту 8787 и введите токен из{' '}
@@ -216,7 +233,7 @@ export default function Landing() {
               Агент в терминале запускается так: <code>docker compose exec effect effect</code>
             </p>
           </div>
-          <div className="lx-term">
+          <div className="lx-term" data-reveal style={{ ['--i' as string]: 1 }}>
             <div className="lx-term-bar">
               <span>Установка</span>
               <CopyButton text={INSTALL} />
@@ -228,16 +245,16 @@ export default function Landing() {
         </section>
 
         <section className="lx-faq" id="faq" aria-labelledby="lx-faq-title">
-          <h2 id="lx-faq-title">Вопросы</h2>
-          {FAQ.map(([q, a]) => (
-            <details key={q}>
+          <h2 id="lx-faq-title" data-reveal>Вопросы</h2>
+          {FAQ.map(([q, a], i) => (
+            <details key={q} data-reveal style={{ ['--i' as string]: Math.min(i, 3) }}>
               <summary>{q}</summary>
               <p>{a}</p>
             </details>
           ))}
         </section>
 
-        <section className="lx-final">
+        <section className="lx-final" data-reveal>
           <h2>Опишите, что построить</h2>
           <a className="lx-btn" href="/effect/studio">
             Открыть студию
