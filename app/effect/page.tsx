@@ -10,7 +10,7 @@ const description =
   'Effect обсуждает задачу, показывает план, пишет код, запускает и проверяет проект. Лучшие бесплатные модели, свой сервер через Docker.';
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://focus-nine-chi.vercel.app'),
+  metadataBase: new URL(process.env.EFFECT_PUBLIC_URL || 'https://effect-a8cv.onrender.com'),
   title,
   description,
   icons: { icon: '/effect/icon.svg' },

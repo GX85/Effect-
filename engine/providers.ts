@@ -50,8 +50,16 @@ export class ProviderError extends Error {
 
 /** Refs that recently failed, with the time they may be tried again. */
 const cooldown = new Map<string, number>();
+/** Why each ref is cooling down: the HTTP status of its last failure (0 = network). */
+const cooldownStatus = new Map<string, number>();
 export function resetCooldowns() {
   cooldown.clear();
+  cooldownStatus.clear();
+}
+
+/** Refs that are paused right now, with when they may be tried again and why. */
+export function activeCooldowns(now = Date.now()): { ref: string; until: number; status: number }[] {
+  return [...cooldown].filter(([, until]) => until > now).map(([ref, until]) => ({ ref, until, status: cooldownStatus.get(ref) ?? 0 }));
 }
 
 function cooldownFor(status: number): number {
@@ -124,6 +132,7 @@ export async function complete(opts: CompleteOptions): Promise<Completion> {
       if (opts.signal?.aborted) throw e;
       const err = e instanceof ProviderError ? e : new ProviderError(ref, 0, e instanceof Error ? e.message : String(e));
       cooldown.set(ref, Date.now() + cooldownFor(err.status));
+      cooldownStatus.set(ref, err.status);
       errors.push(`${ref}: ${err.status || ''} ${err.message}`.trim());
       const next = order[i + 1];
       if (next) opts.hooks?.notice?.(`${shortRef(ref)} недоступна (${err.status === 429 ? 'лимит запросов' : err.status || 'ошибка сети'}), переключаюсь на ${shortRef(next)}`);

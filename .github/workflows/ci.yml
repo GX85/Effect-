@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Engine tests
+        run: npm run test:engine
+      - name: Server tests
+        run: npm run test:server
+      - name: Build site
+        run: npm run build:static
+      - name: Install browser for the studio test
+        run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - name: Studio end-to-end test (fake model)
+        run: npm run test:studio

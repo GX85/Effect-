@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Session } from '../agent.ts';
-import { complete, resetCooldowns } from '../providers.ts';
+import { activeCooldowns, complete, resetCooldowns } from '../providers.ts';
 import { lineup } from '../models.ts';
 import { McpHub } from '../mcp.ts';
 import { ENV, fakeFetch, tempDir } from './helpers.ts';
@@ -19,6 +19,18 @@ test('router switches to the next free model on a rate limit and says so', async
   assert.equal(requests[0].body.model, 'nvidia/nemotron-3-ultra-550b-a55b:free');
   assert.notEqual(requests[1].body.model, requests[0].body.model);
   assert.match(notices[0], /лимит запросов/);
+});
+
+test('a rate-limited route is reported as paused with its reason', async () => {
+  const { fetch } = fakeFetch([{ status: 429 }, { text: 'ok' }]);
+  const before = Date.now();
+  await complete({ model: 'spectrum', messages: [{ role: 'user', content: 'hi' }], env: ENV, fetch });
+  const paused = activeCooldowns();
+  assert.equal(paused.length, 1);
+  assert.match(paused[0].ref, /nemotron/);
+  assert.equal(paused[0].status, 429);
+  assert.ok(paused[0].until > before);
+  assert.equal(activeCooldowns(paused[0].until + 1).length, 0);
 });
 
 test('router explains which env var is missing when no provider is configured', async () => {

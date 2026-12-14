@@ -19,7 +19,8 @@
     "test:engine": "node --test engine/test/*.test.ts",
     "cli": "node cli/effect.ts",
     "test:server": "node --test server/test/*.test.ts",
-    "server": "node server/index.ts"
+    "server": "node server/index.ts",
+    "test:studio": "node scripts/e2e/studio-e2e.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.8.0",

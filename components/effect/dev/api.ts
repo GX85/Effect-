@@ -1,9 +1,10 @@
 /** Client for Effect Server. Same origin by default; any self-hosted server by URL + token. */
 
-export type ModelInfo = { id: string; name: string; tag: string; blurb: string; free: boolean; caps: string[]; available: boolean };
+export type RouteInfo = { ref: string; provider: string; pausedUntil: number | null; pausedStatus: number | null };
+export type ModelInfo = { id: string; name: string; tag: string; blurb: string; free: boolean; caps: string[]; available: boolean; routes?: RouteInfo[] };
 export type ProviderInfo = { id: string; name: string; key?: string; configured: boolean; fromEnv: boolean };
 export type McpStatus = { name: string; status: 'connected' | 'error' | 'disabled'; tools: string[]; error?: string; transport: string };
-export type Status = { version: string; models: ModelInfo[]; providers: ProviderInfo[]; mcp: McpStatus[]; previewPorts: string };
+export type Status = { version: string; startedAt?: number; memoryMb?: number; models: ModelInfo[]; providers: ProviderInfo[]; mcp: McpStatus[]; previewPorts: string };
 export type Project = { id: string; name: string; created: number; updated: number; repo?: string; running?: boolean };
 export type TreeEntry = { path: string; dir: boolean };
 export type Ev = Record<string, any> & { type: string };

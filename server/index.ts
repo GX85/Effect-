@@ -17,11 +17,12 @@ import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { Session } from '../engine/agent.ts';
 import { lineup, findModel } from '../engine/models.ts';
-import { PROVIDERS, isConfigured, usableRefs, type ContentPart } from '../engine/providers.ts';
+import { PROVIDERS, activeCooldowns, isConfigured, shortRef, usableRefs, type ContentPart } from '../engine/providers.ts';
 import { McpHub, type McpServerConfig } from '../engine/mcp.ts';
 import { walk, type AgentEvent } from '../engine/tools.ts';
 
 const VERSION = '2.0.0';
+const STARTED_AT = Date.now();
 const PORT = Number(process.env.PORT || 8787);
 const DATA = resolve(process.env.DATA_DIR || './data');
 const PROJECTS = join(DATA, 'projects');
@@ -201,9 +202,22 @@ app.get('/api/health', (c) => c.json({ ok: true, version: VERSION }));
 
 app.get('/api/status', (c) => {
   const e = env();
+  const paused = new Map(activeCooldowns().map((x) => [x.ref, x]));
   return c.json({
     version: VERSION,
-    models: lineup(e).map((m) => ({ id: m.id, name: m.name, tag: m.tag, blurb: m.blurb, free: m.free, caps: m.caps, available: usableRefs(m.id, e).length > 0 })),
+    startedAt: STARTED_AT,
+    memoryMb: Math.round(process.memoryUsage().rss / 1048576),
+    // Each model's configured routes, in try order, with any pause after a limit or an error.
+    models: lineup(e).map((m) => ({
+      id: m.id,
+      name: m.name,
+      tag: m.tag,
+      blurb: m.blurb,
+      free: m.free,
+      caps: m.caps,
+      available: usableRefs(m.id, e).length > 0,
+      routes: usableRefs(m.id, e).map((ref) => ({ ref: shortRef(ref), provider: ref.slice(0, ref.indexOf(':')), pausedUntil: paused.get(ref)?.until ?? null, pausedStatus: paused.get(ref)?.status ?? null })),
+    })),
     providers: PROVIDERS.map((p) => ({ id: p.id, name: p.name, key: p.key, configured: isConfigured(p, e), fromEnv: Boolean(p.key && process.env[p.key]) })),
     mcp: mcp.status(),
     previewPorts: PREVIEW_PORTS,

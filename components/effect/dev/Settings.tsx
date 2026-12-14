@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api, type Status } from './api';
+import { api, type ModelInfo, type Status } from './api';
 import { I } from './icons';
 
 const KEY_HELP: Record<string, { label: string; hint: string; url?: string }> = {
@@ -23,6 +23,34 @@ const PRESETS: Record<string, Record<string, unknown>> = {
   supabase: { command: 'npx', args: ['-y', '@supabase/mcp-server-supabase@latest', '--access-token', '<SUPABASE_TOKEN>'] },
   memory: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-memory'] },
 };
+
+function uptime(startedAt: number): string {
+  const s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+  if (s < 60) return `${s} с`;
+  if (s < 3600) return `${Math.floor(s / 60)} мин`;
+  if (s < 86400) return `${Math.floor(s / 3600)} ч ${Math.floor((s % 3600) / 60)} мин`;
+  return `${Math.floor(s / 86400)} д ${Math.floor((s % 86400) / 3600)} ч`;
+}
+
+function modelState(m: ModelInfo): 'ok' | 'warn' | 'off' {
+  if (!m.available) return 'off';
+  const routes = m.routes ?? [];
+  return routes.length && routes.every((r) => r.pausedUntil) ? 'warn' : 'ok';
+}
+
+function modelLabel(m: ModelInfo): string {
+  const st = modelState(m);
+  if (st === 'off') return m.id === 'local' ? 'нужна Ollama' : 'нет ключа';
+  if (st === 'warn') return 'все пути на паузе';
+  const paused = (m.routes ?? []).filter((r) => r.pausedUntil).length;
+  return paused ? `работает, ${paused} на паузе` : 'работает';
+}
+
+function pauseLabel(status: number | null, until: number): string {
+  const why = status === 429 ? 'лимит запросов' : status === 401 || status === 403 ? 'ключ не подошёл' : status === 404 ? 'модель не найдена' : status ? `ошибка ${status}` : 'нет связи';
+  const at = new Date(until).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return `${why}, пауза до ${at}`;
+}
 
 export function Settings({ status, onClose, onSaved }: { status: Status | null; onClose: () => void; onSaved: () => void }) {
   const [tab, setTab] = useState<'models' | 'apps' | 'server'>('models');
@@ -79,7 +107,7 @@ export function Settings({ status, onClose, onSaved }: { status: Status | null; 
             [
               ['models', 'Модели и ключи'],
               ['apps', 'Коннекторы'],
-              ['server', 'Сервер'],
+              ['server', 'Статус'],
             ] as const
           ).map(([id, label]) => (
             <button key={id} type="button" className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
@@ -191,8 +219,45 @@ export function Settings({ status, onClose, onSaved }: { status: Status | null; 
 
         {tab === 'server' ? (
           <div className="dx-modal-body">
-            <p>
-              Effect Server {status?.version}. Превью dev-серверов: порты <code>{status?.previewPorts}</code>.
+            <div className="dx-stat-row">
+              <div>
+                <span className="dx-muted">Версия</span>
+                <b>{status?.version ?? '—'}</b>
+              </div>
+              <div>
+                <span className="dx-muted">Работает</span>
+                <b>{status?.startedAt ? uptime(status.startedAt) : '—'}</b>
+              </div>
+              <div>
+                <span className="dx-muted">Память</span>
+                <b>{status?.memoryMb ? `${status.memoryMb} МБ` : '—'}</b>
+              </div>
+            </div>
+            <h3>Модели сейчас</h3>
+            <ul className="dx-route-list">
+              {status?.models.map((m) => (
+                <li key={m.id}>
+                  <div className="dx-route-head">
+                    <span className={`dx-dot ${modelState(m)}`} aria-hidden="true" />
+                    <b>{m.name}</b>
+                    <span className="dx-muted">{modelLabel(m)}</span>
+                  </div>
+                  {m.routes?.length ? (
+                    <ol>
+                      {m.routes.map((r) => (
+                        <li key={r.provider + r.ref}>
+                          <code>{r.provider}</code> {r.ref}
+                          {r.pausedUntil ? <span className="dx-route-pause"> · {pauseLabel(r.pausedStatus, r.pausedUntil)}</span> : null}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            <p className="dx-muted">
+              Модель на паузе после лимита или ошибки провайдера. Effect в это время берёт следующий путь из списка. Превью dev-серверов: порты{' '}
+              <code>{status?.previewPorts}</code>.
             </p>
             <h3>Терминальный агент</h3>
             <p className="dx-muted">Тот же агент в терминале сервера или на своём компьютере:</p>
