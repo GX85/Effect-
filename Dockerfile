@@ -3,7 +3,7 @@
 FROM mcr.microsoft.com/playwright:v1.63.0-noble
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git ripgrep python3 python3-pip python3-venv build-essential curl ca-certificates zip unzip jq \
+  && apt-get install -y --no-install-recommends git ripgrep bubblewrap python3 python3-pip python3-venv build-essential curl ca-certificates zip unzip jq \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

@@ -2,9 +2,10 @@
  * The agent's built-in tools. Every path is resolved inside the workspace root; writes go
  * through the undo journal so any turn can be rolled back.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
-import { promises as fs, existsSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { spawn, type ChildProcess, type ChildProcessByStdio } from 'node:child_process';
+import type { Readable } from 'node:stream';
+import { promises as fs, existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import type { ToolDef } from './providers.ts';
 
@@ -13,8 +14,21 @@ const MAX_OUTPUT = 30_000;
 
 export type AgentEvent = Record<string, unknown> & { type: string };
 
+/** How shell commands may run. The host decides per person: a sandbox wrapper, a clean
+ *  environment without its own secrets, a time cap, or no commands at all. */
+export type ExecPolicy = {
+  allowed: boolean;
+  /** Shown to the agent (and through it to the person) when commands are off. */
+  reason?: string;
+  /** Turns ['bash', '-lc', cmd] into the argv that actually runs, e.g. inside bubblewrap. */
+  wrap?: (argv: string[], cwd: string) => string[];
+  env?: Record<string, string | undefined>;
+  maxSeconds?: number;
+};
+
 export type ToolContext = {
   root: string;
+  exec?: ExecPolicy;
   journal: Journal;
   signal?: AbortSignal;
   emit: (e: AgentEvent) => void;
@@ -34,11 +48,40 @@ export type Tool = {
 
 export class ToolError extends Error {}
 
+const within = (root: string, abs: string) => abs === root || abs.startsWith(root.endsWith(sep) ? root : root + sep);
+
+/** The real location of a path that may not exist yet. A symlink, even one whose target does
+ *  not exist (yet), counts as its target; a missing name counts as its resolved parent + name. */
+function realOf(abs: string, depth = 0): string {
+  try {
+    return realpathSync(abs);
+  } catch {
+    /* missing, or a dangling link */
+  }
+  try {
+    if (depth < 40 && lstatSync(abs).isSymbolicLink()) return realOf(resolve(dirname(abs), readlinkSync(abs)), depth + 1);
+  } catch {
+    /* does not exist at all */
+  }
+  const parent = dirname(abs);
+  return parent === abs ? abs : join(realOf(parent, depth), basename(abs));
+}
+
+/** Resolves a path inside the project. A symlink (say, in an imported repo) that leads
+ *  outside the project is refused like `../`. */
 export function inside(root: string, p: unknown): string {
   if (typeof p !== 'string' || !p.trim()) throw new ToolError('Нужен путь (path).');
   const abs = resolve(root, p.trim());
-  if (abs !== root && !abs.startsWith(root.endsWith(sep) ? root : root + sep)) throw new ToolError(`Путь вне проекта: ${p}`);
+  if (!within(root, abs) || !within(realOf(root), realOf(abs))) throw new ToolError(`Путь вне проекта: ${p}`);
   return abs;
+}
+
+/** Spawns `bash -lc command` under the host's exec policy. */
+export function spawnCommand(command: string, cwd: string, exec: ExecPolicy | undefined, extraEnv: Record<string, string>): ChildProcessByStdio<null, Readable, Readable> {
+  if (exec && !exec.allowed) throw new ToolError(exec.reason || 'Команды на этом сервере отключены.');
+  const argv = ['bash', '-lc', command];
+  const [cmd, ...args] = exec?.wrap ? exec.wrap(argv, cwd) : argv;
+  return spawn(cmd, args, { cwd, env: { ...(exec?.env ?? process.env), ...extraEnv } as unknown as NodeJS.ProcessEnv, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
 const rel = (root: string, abs: string) => relative(root, abs).split(sep).join('/') || '.';
@@ -121,9 +164,9 @@ function globRegex(glob: string): RegExp {
 
 export type BackgroundProcess = { id: string; command: string; child: ChildProcess; output: string; exit: number | null };
 
-function runShell(command: string, cwd: string, timeoutMs: number, signal?: AbortSignal): Promise<{ code: number | null; output: string; timedOut: boolean }> {
+function runShell(command: string, cwd: string, timeoutMs: number, signal: AbortSignal | undefined, exec: ExecPolicy | undefined): Promise<{ code: number | null; output: string; timedOut: boolean }> {
+  const child = spawnCommand(command, cwd, exec, { CI: '1', FORCE_COLOR: '0' });
   return new Promise((done) => {
-    const child = spawn('bash', ['-lc', command], { cwd, env: { ...process.env, CI: '1', FORCE_COLOR: '0' }, detached: true });
     let output = '';
     let timedOut = false;
     const add = (b: Buffer) => {
@@ -317,7 +360,7 @@ export const TOOLS: Tool[] = [
       if (typeof command !== 'string' || !command.trim()) throw new ToolError('Нужна команда.');
       if (background) {
         const id = 'p' + (ctx.processes.size + 1);
-        const child = spawn('bash', ['-lc', command], { cwd: ctx.root, env: { ...process.env, FORCE_COLOR: '0' }, detached: true });
+        const child = spawnCommand(command, ctx.root, ctx.exec, { FORCE_COLOR: '0' });
         const proc: BackgroundProcess = { id, command, child, output: '', exit: null };
         const add = (b: Buffer) => {
           proc.output = (proc.output + b.toString()).slice(-MAX_OUTPUT);
@@ -332,7 +375,7 @@ export const TOOLS: Tool[] = [
         ctx.emit({ type: 'process', id, command, running: proc.exit === null });
         return `Процесс ${id} ${proc.exit === null ? 'запущен' : `завершился с кодом ${proc.exit}`}. Первый вывод:\n${clip(proc.output, 6000) || '(пока пусто)'}`;
       }
-      const r = await runShell(command, ctx.root, Math.min(Number(timeout_sec) || 300, 3600) * 1000, ctx.signal);
+      const r = await runShell(command, ctx.root, Math.min(Number(timeout_sec) || 300, ctx.exec?.maxSeconds ?? 3600) * 1000, ctx.signal, ctx.exec);
       const head = r.timedOut ? `Таймаут ${timeout_sec} с, процесс остановлен.` : `Код выхода: ${r.code}`;
       return `${head}\n${clip(r.output.trim()) || '(нет вывода)'}`;
     },

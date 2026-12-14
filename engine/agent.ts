@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { ask, complete, type ContentPart, type Env, type Msg, type ToolDef, type Usage } from './providers.ts';
 import { DEFAULT_MODEL, VISION_MODEL } from './models.ts';
 import { systemPrompt, type Mode } from './prompts.ts';
-import { Journal, TOOLS, ToolError, clip, type AgentEvent, type BackgroundProcess, type Tool, type ToolContext } from './tools.ts';
+import { Journal, TOOLS, ToolError, clip, type AgentEvent, type BackgroundProcess, type ExecPolicy, type Tool, type ToolContext } from './tools.ts';
 import type { McpHub } from './mcp.ts';
 
 export type { Mode } from './prompts.ts';
@@ -30,6 +30,8 @@ export type SessionOptions = {
   maxSteps?: number;
   /** Extra system-prompt text from the host (server ports, conventions). */
   extraPrompt?: string;
+  /** How run_command may run; omitted means directly, with this process's environment. */
+  exec?: ExecPolicy;
 };
 
 export type SessionState = { messages: Msg[]; mode: Mode; model: string; usage: Usage; plan?: unknown };
@@ -60,6 +62,11 @@ export class Session {
   /** Provider keys changed in the host's settings. */
   setEnv(env: Env) {
     this.opts.env = env;
+  }
+
+  /** The host sets this before each turn: it depends on who asked. */
+  setExec(exec: ExecPolicy | undefined) {
+    this.opts.exec = exec;
   }
 
   set onEvent(fn: ((e: AgentEvent) => void) | undefined) {
@@ -123,6 +130,7 @@ export class Session {
     this.emit({ type: 'turn_start', id: turn, mode: this.mode, model: this.model });
     const ctx: ToolContext = {
       root: this.root,
+      exec: this.opts.exec,
       journal: this.journal,
       signal,
       emit: (e) => this.emit(e),

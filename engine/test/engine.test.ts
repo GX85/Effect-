@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Session } from '../agent.ts';
 import { activeCooldowns, complete, resetCooldowns } from '../providers.ts';
@@ -117,6 +117,56 @@ test('run_command runs in the project root and reports the exit code', async () 
   assert.match(out, /Код выхода: 3/);
   assert.match(out, /hello/);
   assert.equal(readFileSync(join(root, 'out.txt'), 'utf8'), 'hello\n');
+});
+
+test('a symlink inside the project cannot lead outside it', async () => {
+  const outside = tempDir();
+  writeFileSync(join(outside, 'secret.txt'), 'SECRET');
+  const root = tempDir();
+  symlinkSync(join(outside, 'secret.txt'), join(root, 'link.txt'));
+  symlinkSync(outside, join(root, 'dirlink'));
+  symlinkSync(join(outside, 'not-yet.txt'), join(root, 'dangling.txt'));
+  const { fetch } = fakeFetch([
+    { tools: [{ name: 'read_file', args: { path: 'link.txt' } }, { name: 'write_file', args: { path: 'dirlink/new.txt', content: 'x' } }, { name: 'write_file', args: { path: 'dangling.txt', content: 'x' } }] },
+    { text: 'ок' },
+  ]);
+  const s = new Session({ root, mode: 'act', env: ENV, fetch });
+  await s.send('читай');
+  const tools = s.messages.filter((m) => m.role === 'tool').map((m) => String(m.content));
+  assert.match(tools[0], /вне проекта/);
+  assert.doesNotMatch(tools[0], /SECRET/);
+  assert.match(tools[1], /вне проекта/);
+  assert.ok(!existsSync(join(outside, 'new.txt')));
+  assert.match(tools[2], /вне проекта/);
+  assert.ok(!existsSync(join(outside, 'not-yet.txt')));
+});
+
+test('exec policy: commands can be switched off, wrapped, and get a clean environment', async () => {
+  const off = tempDir();
+  const r1 = fakeFetch([{ tools: [{ name: 'run_command', args: { command: 'touch ran.txt' } }] }, { text: 'ок' }]);
+  const s1 = new Session({ root: off, mode: 'act', env: ENV, fetch: r1.fetch, exec: { allowed: false, reason: 'Команды выключены для теста' } });
+  await s1.send('запусти');
+  assert.match(String(s1.messages.find((m) => m.role === 'tool')!.content), /Команды выключены для теста/);
+  assert.ok(!existsSync(join(off, 'ran.txt')));
+
+  const root = tempDir();
+  const wrapped: string[][] = [];
+  const r2 = fakeFetch([{ tools: [{ name: 'run_command', args: { command: 'echo "v=${SECRET_X:-none}"' } }] }, { text: 'ок' }]);
+  const s2 = new Session({
+    root,
+    mode: 'act',
+    env: ENV,
+    fetch: r2.fetch,
+    exec: { allowed: true, env: { PATH: process.env.PATH }, wrap: (argv) => (wrapped.push(argv), ['env', 'WRAPPED=1', ...argv]) },
+  });
+  process.env.SECRET_X = 'leak';
+  try {
+    await s2.send('запусти');
+  } finally {
+    delete process.env.SECRET_X;
+  }
+  assert.deepEqual(wrapped[0].slice(0, 2), ['bash', '-lc']);
+  assert.match(String(s2.messages.find((m) => m.role === 'tool')!.content), /v=none/);
 });
 
 test('a denied approval stops the tool', async () => {

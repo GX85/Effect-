@@ -22,6 +22,6 @@ jobs:
       - name: Build site
         run: npm run build:static
       - name: Install browser for the studio test
-        run: npm i --no-save playwright && npx playwright install --with-deps chromium
+        run: sudo apt-get install -y bubblewrap && npm i --no-save playwright && npx playwright install --with-deps chromium
       - name: Studio end-to-end test (fake model)
         run: npm run test:studio
