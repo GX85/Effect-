@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AgentSocket, api, type Ev } from './api';
+import { AgentSocket, api, type Access, type Ev } from './api';
 
 export type Todo = { text: string; status: 'pending' | 'in_progress' | 'done' };
 export type Proc = { id: string; command: string; running: boolean };
@@ -29,13 +29,15 @@ export function useProject(pid: string | null, onFilesChanged: () => void) {
   const [preview, setPreview] = useState('');
   const [lastRef, setLastRef] = useState('');
   const [usage, setUsage] = useState({ input: 0, output: 0 });
+  const [role, setRole] = useState<Access>('owner');
   const sock = useRef<AgentSocket | null>(null);
   const filesCb = useRef(onFilesChanged);
   filesCb.current = onFilesChanged;
 
   const sync = useCallback(async (id: string) => {
-    const s = await api<{ preview: string; transcript: Ev[]; running: boolean; mode: 'plan' | 'act'; model: string; usage: { input: number; output: number }; processes: Proc[] }>(`/api/projects/${id}/session`);
+    const s = await api<{ preview: string; role?: Access; transcript: Ev[]; running: boolean; mode: 'plan' | 'act'; model: string; usage: { input: number; output: number }; processes: Proc[] }>(`/api/projects/${id}/session`);
     setItems(s.transcript);
+    setRole(s.role ?? 'owner');
     setRunning(s.running);
     setModeState(s.mode);
     setModelState(s.model);
@@ -111,6 +113,7 @@ export function useProject(pid: string | null, onFilesChanged: () => void) {
     preview,
     lastRef,
     usage,
+    role,
     send,
     approvePlan: (note?: string) => {
       setModeState('act');

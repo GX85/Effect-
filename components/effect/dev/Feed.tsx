@@ -295,6 +295,7 @@ export function Feed({
   onEditPlan,
   onAnswer,
   onOpenFile,
+  readOnly = false,
 }: {
   items: Ev[];
   running: boolean;
@@ -303,6 +304,8 @@ export function Feed({
   onEditPlan: () => void;
   onAnswer: (t: string) => void;
   onOpenFile: (path: string) => void;
+  /** A viewer or a shared link: plan and question cards show no buttons. */
+  readOnly?: boolean;
 }) {
   const rows = useMemo(() => toRows(items), [items]);
   const end = useRef<HTMLDivElement>(null);
@@ -344,9 +347,9 @@ export function Feed({
             case 'tools':
               return <Tools key={i} calls={r.calls} />;
             case 'plan':
-              return <PlanCard key={i} e={r.e} active={r.last} running={running} onApprove={onApprove} onEdit={onEditPlan} />;
+              return <PlanCard key={i} e={r.e} active={r.last && !readOnly} running={running} onApprove={onApprove} onEdit={onEditPlan} />;
             case 'ask':
-              return <AskCard key={i} e={r.e} active={r.last} running={running} onAnswer={onAnswer} />;
+              return <AskCard key={i} e={r.e} active={r.last && !readOnly} running={running} onAnswer={onAnswer} />;
             case 'notice':
               return (
                 <div key={i} className="dx-notice">

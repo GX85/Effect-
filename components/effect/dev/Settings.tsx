@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api, type ModelInfo, type Status } from './api';
+import { api, exportUrl, logout, type Me, type ModelInfo, type Status } from './api';
 import { I } from './icons';
 
 const KEY_HELP: Record<string, { label: string; hint: string; url?: string }> = {
@@ -52,18 +52,39 @@ function pauseLabel(status: number | null, until: number): string {
   return `${why}, пауза до ${at}`;
 }
 
-export function Settings({ status, onClose, onSaved }: { status: Status | null; onClose: () => void; onSaved: () => void }) {
-  const [tab, setTab] = useState<'models' | 'apps' | 'server'>('models');
+function Usage({ label, used, limit, unit = '' }: { label: string; used: number; limit: number | null; unit?: string }) {
+  const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  return (
+    <div className="dx-usage-row">
+      <div className="dx-usage-head">
+        <span>{label}</span>
+        <span className="dx-muted">{limit ? `${used}${unit} из ${limit}${unit}` : `${used}${unit} · без ограничений`}</span>
+      </div>
+      {limit ? (
+        <div className={`dx-meter${pct >= 90 ? ' full' : ''}`} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+          <span style={{ width: pct + '%' }} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function Settings({ status, onClose, onSaved, onLogout, initialTab = 'models' }: { status: Status | null; onClose: () => void; onSaved: () => void; onLogout: () => void; initialTab?: 'models' | 'apps' | 'server' | 'account' }) {
+  const [tab, setTab] = useState<'models' | 'apps' | 'server' | 'account'>(initialTab);
+  const [me, setMe] = useState<Me | null>(null);
+  const [localConnectors, setLocalConnectors] = useState(true);
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [mcpText, setMcpText] = useState('{}');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api<{ keys: Record<string, string>; mcpServers: Record<string, unknown> }>('/api/settings').then((s) => {
+    api<{ keys: Record<string, string>; mcpServers: Record<string, unknown>; localConnectors?: boolean }>('/api/settings').then((s) => {
       setKeys(s.keys);
       setMcpText(JSON.stringify(s.mcpServers, null, 2));
+      setLocalConnectors(s.localConnectors !== false);
     });
+    api<Me>('/api/me').then(setMe).catch(() => {});
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -108,6 +129,7 @@ export function Settings({ status, onClose, onSaved }: { status: Status | null; 
               ['models', 'Модели и ключи'],
               ['apps', 'Коннекторы'],
               ['server', 'Статус'],
+              ['account', 'Аккаунт'],
             ] as const
           ).map(([id, label]) => (
             <button key={id} type="button" className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
@@ -189,8 +211,16 @@ export function Settings({ status, onClose, onSaved }: { status: Status | null; 
                 <p className="dx-muted">Коннекторов пока нет.</p>
               )}
             </div>
+            {!localConnectors ? (
+              <p className="dx-note">
+                <I.info /> На этом сервере вы подключаете коннекторы по адресу (<code>url</code>). Локальные (<code>command</code>) запускают программы на сервере, поэтому их
+                добавляет только владелец.
+              </p>
+            ) : null}
             <div className="dx-chips">
-              {Object.keys(PRESETS).map((p) => (
+              {Object.keys(PRESETS)
+                .filter((p) => localConnectors || !PRESETS[p].command)
+                .map((p) => (
                 <button key={p} type="button" onClick={() => addPreset(p)}>
                   <I.plus /> {p}
                 </button>
@@ -266,6 +296,78 @@ export function Settings({ status, onClose, onSaved }: { status: Status | null; 
             <p className="dx-muted">
               Положите в корень проекта файл <code>EFFECT.md</code> со стеком, стилем кода и командами. Агент читает его в каждом ходе.
             </p>
+          </div>
+        ) : null}
+
+        {tab === 'account' ? (
+          <div className="dx-modal-body">
+            {me ? (
+              <>
+                <div className="dx-account">
+                  <span className="dx-avatar lg" aria-hidden="true">
+                    {(me.user.name || me.user.email || '?').slice(0, 1).toUpperCase()}
+                  </span>
+                  <div>
+                    <b>{me.user.name}</b>
+                    <span className="dx-muted">{me.user.role === 'owner' ? 'Владелец сервера · вход по токену' : me.user.email}</span>
+                  </div>
+                </div>
+                <h3>Использование</h3>
+                <Usage label="Запросы к агенту сегодня" used={me.usage.turnsToday} limit={me.limits?.turnsPerDay ?? null} />
+                <Usage label="Место на диске" used={me.usage.diskMb} limit={me.limits?.diskMb ?? null} unit=" МБ" />
+                <Usage label="Проекты" used={me.usage.projects} limit={me.limits?.projects ?? null} />
+                <p className="dx-note">
+                  <I.terminal />
+                  {me.user.role === 'owner'
+                    ? 'Команды и терминал работают без ограничений: это ваш сервер.'
+                    : me.commands
+                      ? `Команды и терминал работают в песочнице: видна только папка проекта, до ${me.limits?.commandSeconds ?? 600} с на команду.`
+                      : 'Команды и терминал на этом сервере есть только у владельца: нет песочницы. Агент создаёт и правит файлы как обычно.'}
+                </p>
+                <p className="dx-muted">Ключи провайдеров хранятся зашифрованными и видны только вам. Ими пользуются и ваши проекты, к которым вы дали доступ другим.</p>
+                <div className="dx-modal-actions">
+                  <a className="dx-btn" href={exportUrl()} download>
+                    <I.download /> Выгрузить мои данные
+                  </a>
+                  <button
+                    type="button"
+                    className="dx-btn"
+                    onClick={async () => {
+                      await logout();
+                      onLogout();
+                    }}
+                  >
+                    <I.logout /> Выйти
+                  </button>
+                </div>
+                {me.user.role !== 'owner' ? (
+                  <details className="dx-danger">
+                    <summary>Удалить аккаунт</summary>
+                    <p className="dx-muted">Удалятся все ваши проекты, файлы, ключи и доступы. Отменить нельзя. Сначала можно выгрузить данные.</p>
+                    <button
+                      type="button"
+                      className="dx-btn danger"
+                      onClick={async () => {
+                        const password = window.prompt('Введите пароль, чтобы удалить аккаунт');
+                        if (!password) return;
+                        try {
+                          await api('/api/account', { method: 'DELETE', json: { password } });
+                          await logout();
+                          onLogout();
+                        } catch (e) {
+                          setMsg((e as Error).message);
+                        }
+                      }}
+                    >
+                      <I.trash /> Удалить аккаунт навсегда
+                    </button>
+                    {msg ? <p className="dx-err-text">{msg}</p> : null}
+                  </details>
+                ) : null}
+              </>
+            ) : (
+              <p className="dx-muted">Загружаю…</p>
+            )}
           </div>
         ) : null}
       </div>

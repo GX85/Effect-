@@ -6,6 +6,8 @@ import {
   ChevronRight,
   Code,
   Copy,
+  Share2,
+  Users,
   Download,
   ExternalLink,
   Eye,
@@ -84,6 +86,8 @@ export const I = {
   key: s(KeyRound),
   logout: s(LogOut),
   copy: s(Copy),
+  share: s(Share2),
+  users: s(Users),
   box: s(Box),
   image: s(Image),
 };

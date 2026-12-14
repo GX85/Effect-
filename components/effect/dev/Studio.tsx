@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, AuthError, login, previewUrl, type Project, type Status } from './api';
+import { api, authConfig, AuthError, emailAuth, login, previewUrl, type Ev, type Me, type Project, type Status } from './api';
+import { Share } from './Share';
 import { useProject } from './useProject';
 import { Feed } from './Feed';
 import { Workspace, type Tab } from './Workspace';
@@ -25,10 +26,28 @@ function relTime(t: number) {
 const INSTALL_CMD = 'git clone https://github.com/GX85/Effect- effect && cd effect\ncp .env.example .env\ndocker compose up -d';
 
 function Login({ onDone, noServer = false }: { onDone: () => void; noServer?: boolean }) {
+  const [mode, setMode] = useState<'signin' | 'signup' | 'token'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
   const [url, setUrl] = useState('');
   const [other, setOther] = useState(noServer);
+  const [signupOpen, setSignupOpen] = useState(true);
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Ask the server whether it takes sign-ups (for another server: once its address is typed).
+  useEffect(() => {
+    const target = other ? url.trim() : '';
+    if (other && !/^https?:\/\/.+/.test(target)) return;
+    const t = setTimeout(() => authConfig(target).then((c) => setSignupOpen(c.signup)).catch(() => {}), other ? 500 : 0);
+    return () => clearTimeout(t);
+  }, [other, url]);
+  useEffect(() => {
+    if (!signupOpen && mode === 'signup') setMode('signin');
+  }, [signupOpen, mode]);
+
+  const ready = mode === 'token' ? Boolean(token.trim()) : Boolean(email.trim() && password);
   return (
     <div className="dx-login">
       <form
@@ -36,23 +55,24 @@ function Login({ onDone, noServer = false }: { onDone: () => void; noServer?: bo
         onSubmit={async (e) => {
           e.preventDefault();
           setErr('');
+          setBusy(true);
+          const target = other ? url.trim() : '';
           try {
-            await login(token.trim(), other ? url.trim() : '');
+            if (mode === 'token') await login(token.trim(), target);
+            else await emailAuth(mode === 'signup' ? 'signup' : 'login', email.trim(), password, target);
             onDone();
           } catch (x) {
-            const m = (x as Error).message;
-            setErr(x instanceof TypeError ? 'Сервер не отвечает. Проверьте адрес и что сервер запущен.' : m);
+            setErr(x instanceof TypeError ? 'Сервер не отвечает. Проверьте адрес и что сервер запущен.' : (x as Error).message);
+          } finally {
+            setBusy(false);
           }
         }}
       >
         <Mark size={36} />
-        <h1>{noServer ? 'Подключите сервер Effect' : 'Effect'}</h1>
+        <h1>{noServer ? 'Подключите сервер Effect' : mode === 'signup' ? 'Создать аккаунт' : 'Вход в Effect'}</h1>
         {noServer ? (
           <>
-            <p className="dx-muted">
-              Агент пишет код и запускает команды на вашем сервере, а этот сайт только показывает интерфейс. Укажите адрес
-              своего сервера и токен из <code>docker compose logs effect</code>.
-            </p>
+            <p className="dx-muted">Агент пишет код и запускает команды на сервере Effect, а этот сайт только показывает интерфейс. Укажите адрес сервера.</p>
             <details className="dx-install">
               <summary>Сервера ещё нет? Установка на любой VPS с Docker</summary>
               <pre>
@@ -61,24 +81,58 @@ function Login({ onDone, noServer = false }: { onDone: () => void; noServer?: bo
               <p className="dx-muted">В файл .env вставьте бесплатный ключ OpenRouter. Студия будет на порту 8787.</p>
             </details>
           </>
+        ) : null}
+        {other ? <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://effect.мой-сервер.ru" aria-label="Адрес сервера" autoFocus={noServer} /> : null}
+
+        {mode !== 'token' ? (
+          <>
+            {signupOpen ? (
+              <div className="dx-seg wide" role="tablist" aria-label="Вход или регистрация">
+                <button type="button" role="tab" aria-selected={mode === 'signin'} className={mode === 'signin' ? 'on' : ''} onClick={() => setMode('signin')}>
+                  Вход
+                </button>
+                <button type="button" role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'on' : ''} onClick={() => setMode('signup')}>
+                  Регистрация
+                </button>
+              </div>
+            ) : null}
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Почта" aria-label="Почта" autoComplete="email" autoFocus={!noServer} />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={mode === 'signup' ? 'Пароль, от 8 символов' : 'Пароль'}
+              aria-label="Пароль"
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              minLength={mode === 'signup' ? 8 : undefined}
+            />
+          </>
         ) : (
-          <p className="dx-muted">Введите токен доступа к серверу. Он печатается при запуске: <code>docker compose logs effect</code></p>
+          <>
+            <p className="dx-muted">
+              Токен владельца печатается при запуске сервера: <code>docker compose logs effect</code>
+            </p>
+            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Токен владельца" aria-label="Токен владельца" autoFocus />
+          </>
         )}
-        <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Токен доступа" autoFocus aria-label="Токен доступа" />
-        {other ? <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://effect.мой-сервер.ru" aria-label="Адрес сервера" /> : null}
         {err ? <p className="dx-err-text">{err}</p> : null}
-        <button type="submit" className="dx-btn primary wide" disabled={!token.trim() || (other && !url.trim())}>
-          Войти
+        <button type="submit" className="dx-btn primary wide" disabled={busy || !ready || (other && !url.trim())}>
+          {busy ? 'Подождите…' : mode === 'signup' ? 'Создать аккаунт' : 'Войти'}
         </button>
-        {noServer ? (
-          <a className="dx-link" href="/effect">
-            Вернуться на главную
-          </a>
-        ) : (
-          <button type="button" className="dx-link" onClick={() => setOther((o) => !o)}>
-            {other ? 'Этот сервер' : 'Подключиться к другому серверу'}
+        <div className="dx-login-links">
+          <button type="button" className="dx-link" onClick={() => setMode(mode === 'token' ? 'signin' : 'token')}>
+            {mode === 'token' ? 'Войти по почте' : 'Я владелец сервера'}
           </button>
-        )}
+          {noServer ? (
+            <a className="dx-link" href="/effect">
+              На главную
+            </a>
+          ) : (
+            <button type="button" className="dx-link" onClick={() => setOther((o) => !o)}>
+              {other ? 'Этот сервер' : 'Другой сервер'}
+            </button>
+          )}
+        </div>
       </form>
     </div>
   );
@@ -252,7 +306,75 @@ function Composer({
   );
 }
 
+const noop = () => {};
+
+/** A project opened by its read-only link: the conversation and the preview, nothing to change. */
+function SharedView({ shareKey }: { shareKey: string }) {
+  const [data, setData] = useState<{ name: string; preview: string; transcript: Ev[] } | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    document.documentElement.classList.add('dx-root');
+    fetch('/api/shared/' + encodeURIComponent(shareKey))
+      .then(async (r) => {
+        const j = (await r.json().catch(() => ({}))) as { error?: string; name: string; preview: string; transcript: Ev[] };
+        if (!r.ok) throw new Error(j.error || 'Ссылка не найдена');
+        setData(j);
+      })
+      .catch((e) => setErr(e instanceof TypeError ? 'Сервер не отвечает' : (e as Error).message));
+    return () => document.documentElement.classList.remove('dx-root');
+  }, [shareKey]);
+  if (err)
+    return (
+      <div className="dx-login">
+        <div className="dx-login-card">
+          <Mark size={36} />
+          <h1>Ссылка не работает</h1>
+          <p className="dx-muted">{err}. Возможно, владелец выключил доступ по ссылке.</p>
+          <a className="dx-btn primary wide" href="/effect/studio">
+            Открыть Effect
+          </a>
+        </div>
+      </div>
+    );
+  if (!data)
+    return (
+      <div className="dx-boot">
+        <Mark size={40} />
+      </div>
+    );
+  const preview = previewUrl(data.preview);
+  return (
+    <div className="dx-app dx-shared">
+      <header className="dx-top dx-shared-top">
+        <a className="dx-brand" href="/effect">
+          <Mark /> Effect
+        </a>
+        <span className="dx-title static">{data.name}</span>
+        <span className="dx-badge">только просмотр</span>
+        <span className="dx-grow" />
+        <a className="dx-btn sm" href={preview} target="_blank" rel="noopener noreferrer">
+          <I.external /> Превью
+        </a>
+        <a className="dx-btn sm primary" href="/effect/studio">
+          Свой проект
+        </a>
+      </header>
+      <div className="dx-shared-body">
+        <main className="dx-main">
+          <Feed items={data.transcript} running={false} previewBase={preview} onApprove={noop} onEditPlan={noop} onAnswer={noop} onOpenFile={noop} readOnly />
+        </main>
+        <aside className="dx-shared-preview" aria-label="Превью">
+          <iframe title={`Превью: ${data.name}`} src={preview} sandbox="allow-scripts allow-forms allow-modals allow-popups" />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
 export default function DevStudio() {
+  const [shareKey, setShareKey] = useState<string | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   // 'noserver': nothing answers the API here (e.g. the static site on Vercel), so ask for a server.
   const [auth, setAuth] = useState<'checking' | 'need' | 'noserver' | 'ok'>('checking');
   const [status, setStatus] = useState<Status | null>(null);
@@ -276,9 +398,10 @@ export default function DevStudio() {
 
   const refresh = useCallback(async () => {
     try {
-      const [s, list] = await Promise.all([api<Status>('/api/status'), api<Project[]>('/api/projects')]);
+      const [s, list, who] = await Promise.all([api<Status>('/api/status'), api<Project[]>('/api/projects'), api<Me>('/api/me').catch(() => null)]);
       setStatus(s);
       setProjects(list);
+      setMe(who);
       setAuth('ok');
     } catch (e) {
       if (e instanceof AuthError) setAuth('need');
@@ -291,6 +414,11 @@ export default function DevStudio() {
   }, []);
 
   useEffect(() => {
+    const shared = new URLSearchParams(window.location.search).get('share');
+    if (shared) {
+      setShareKey(shared);
+      return;
+    }
     document.documentElement.classList.add('dx-root');
     refresh();
     const fromHash = new URLSearchParams(window.location.hash.slice(1)).get('p');
@@ -328,6 +456,8 @@ export default function DevStudio() {
   }, [p.running, auth]);
 
   const project = projects.find((x) => x.id === pid);
+  const role = project?.role ?? p.role;
+  const viewer = role === 'viewer';
   const anyModel = status?.models.some((m) => m.available);
   const shown = useMemo(() => projects.filter((x) => x.name.toLowerCase().includes(query.toLowerCase())), [projects, query]);
 
@@ -371,6 +501,7 @@ export default function DevStudio() {
     if (id === pid) setPid(null);
   };
 
+  if (shareKey) return <SharedView shareKey={shareKey} />;
   if (auth === 'checking') return <div className="dx-boot"><Mark size={40} /></div>;
   if (auth === 'need') return <Login onDone={refresh} />;
   if (auth === 'noserver') return <Login onDone={refresh} noServer />;
@@ -404,12 +535,19 @@ export default function DevStudio() {
             <div key={x.id} className={`dx-proj${x.id === pid ? ' on' : ''}`}>
               <button type="button" onClick={() => setPid(x.id)}>
                 {x.running ? <span className="dx-prism-dot sm" aria-label="работает" /> : null}
+                {x.role && x.role !== 'owner' ? (
+                  <span className="dx-proj-shared" title={x.role === 'viewer' ? 'Общий проект, только просмотр' : 'Общий проект'}>
+                    <I.users />
+                  </span>
+                ) : null}
                 <span className="dx-proj-name">{x.name}</span>
                 <span className="dx-proj-time">{relTime(x.updated)}</span>
               </button>
-              <button type="button" className="dx-proj-del" onClick={() => remove(x.id)} aria-label={`Удалить ${x.name}`}>
-                <I.trash />
-              </button>
+              {!x.role || x.role === 'owner' ? (
+                <button type="button" className="dx-proj-del" onClick={() => remove(x.id)} aria-label={`Удалить ${x.name}`}>
+                  <I.trash />
+                </button>
+              ) : null}
             </div>
           ))}
           {!shown.length ? <p className="dx-muted pad">{projects.length ? 'Ничего не найдено' : 'Проектов пока нет'}</p> : null}
@@ -419,7 +557,9 @@ export default function DevStudio() {
             <I.settings /> Настройки
             {!anyModel ? <span className="dx-warn-dot" aria-label="нужен ключ" /> : null}
           </button>
-          <span className="dx-muted">Effect {status?.version}</span>
+          <span className="dx-muted dx-side-who" title={me?.user.email ?? undefined}>
+            {me ? (me.user.role === 'owner' ? 'Владелец сервера' : me.user.email) : null} · Effect {status?.version}
+          </span>
         </div>
       </aside>
 
@@ -430,10 +570,12 @@ export default function DevStudio() {
               <I.panelL />
             </button>
           ) : null}
-          {project ? (
+          {project && !viewer ? (
             <button type="button" className="dx-title" onClick={rename} title="Переименовать">
               {project.name}
             </button>
+          ) : project ? (
+            <span className="dx-title static">{project.name}</span>
           ) : (
             <span className="dx-title static">Новый проект</span>
           )}
@@ -443,6 +585,12 @@ export default function DevStudio() {
             <span className="dx-muted dx-usage" title="Сколько стоили бы эти токены на платной модели">
               сэкономлено ${((p.usage.input * 3 + p.usage.output * 15) / 1e6).toFixed(2)}
             </span>
+          ) : null}
+          {viewer ? <span className="dx-badge">только просмотр</span> : null}
+          {pid ? (
+            <button type="button" className="dx-btn sm" onClick={() => setShareOpen(true)} title="Ссылка, участники и журнал">
+              <I.share /> <span className="dx-hide-sm">Поделиться</span>
+            </button>
           ) : null}
           {pid ? (
             <button type="button" className={`dx-icon-btn${wsOpen ? ' on' : ''}`} onClick={() => setWsOpen((o) => !o)} aria-label="Рабочая область" title="Рабочая область">
@@ -474,6 +622,7 @@ export default function DevStudio() {
               items={p.items}
               running={p.running}
               previewBase={p.preview ? previewUrl(p.preview) : ''}
+              readOnly={viewer}
               onApprove={() => p.approvePlan()}
               onEditPlan={() => input.current?.focus()}
               onAnswer={(t) => p.send(t)}
@@ -494,7 +643,13 @@ export default function DevStudio() {
                   ))}
                 </div>
               ) : null}
-              <Composer running={p.running} mode={p.mode} setMode={p.setMode} status={status} model={p.model} setModel={p.setModel} onSend={p.send} onStop={p.stop} inputRef={input} />
+              {viewer ? (
+                <p className="dx-viewer-note">
+                  <I.eye /> У вас доступ только для просмотра. Чтобы писать агенту, попросите владельца дать права «может менять».
+                </p>
+              ) : (
+                <Composer running={p.running} mode={p.mode} setMode={p.setMode} status={status} model={p.model} setModel={p.setModel} onSend={p.send} onStop={p.stop} inputRef={input} />
+              )}
             </div>
           </>
         ) : (
@@ -539,7 +694,33 @@ export default function DevStudio() {
         </aside>
       ) : null}
 
-      {settingsOpen ? <Settings status={status} onClose={() => setSettingsOpen(false)} onSaved={refresh} /> : null}
+      {settingsOpen ? (
+        <Settings
+          status={status}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={refresh}
+          onLogout={() => {
+            setSettingsOpen(false);
+            setPid(null);
+            setProjects([]);
+            setMe(null);
+            setAuth('need');
+          }}
+        />
+      ) : null}
+      {shareOpen && pid ? (
+        <Share
+          pid={pid}
+          role={role}
+          meId={me?.user.id ?? ''}
+          onClose={() => setShareOpen(false)}
+          onLeft={() => {
+            setShareOpen(false);
+            setPid(null);
+            refresh();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

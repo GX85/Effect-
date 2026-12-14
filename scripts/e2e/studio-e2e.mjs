@@ -96,13 +96,14 @@ try {
   check('корень сервера открывает лендинг Effect', page.url().endsWith('/effect') && root.ok());
 
   await page.click('.lx-hero .lx-btn');
-  await page.waitForSelector('input[type=password]', { timeout: 15_000 });
-  check('кнопка «Открыть студию» ведёт на вход', page.url().includes('/effect/studio'));
+  await page.waitForSelector('input[type=email]', { timeout: 15_000 });
+  check('кнопка «Открыть студию» ведёт на вход по почте', page.url().includes('/effect/studio'));
 
+  await page.click('button:has-text("Я владелец сервера")');
   await page.fill('input[type=password]', TOKEN);
   await page.click('button[type=submit]');
   await page.waitForSelector('.dx-hello', { timeout: 15_000 });
-  check('вход по токену', true);
+  check('вход владельца по токену', true);
 
   await page.fill('.dx-composer textarea', 'Создай файл hello.txt');
   await page.keyboard.press('Enter');
@@ -136,7 +137,62 @@ try {
     await page.click('.dx-seg button:has-text("Статус")');
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(process.env.E2E_SHOTS, 'studio-status.png') });
+    await page.keyboard.press('Escape');
   }
+
+  // A second person signs up in their own browser and starts with nothing.
+  const guestCtx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const guest = await guestCtx.newPage();
+  guest.on('pageerror', (e) => errors.push('гость: ' + e.message));
+  await guest.goto(base + '/effect/studio');
+  await guest.click('.dx-seg button:has-text("Регистрация")');
+  await guest.fill('input[type=email]', 'guest@example.com');
+  await guest.fill('input[type=password]', 'guest-password');
+  await guest.click('button[type=submit]');
+  await guest.waitForSelector('.dx-hello', { timeout: 15_000 });
+  check('регистрация по почте: у нового человека пустой список', (await guest.locator('.dx-proj').count()) === 0);
+
+  // The owner gives the guest read-only access and turns on the link.
+  await page.click('button:has-text("Поделиться")');
+  await page.fill('.dx-invite input[type=email]', 'guest@example.com');
+  await page.selectOption('.dx-invite select', 'viewer');
+  await page.click('.dx-invite button[type=submit]');
+  await page.waitForSelector('.dx-member:has-text("guest@example.com")', { timeout: 10_000 });
+  await page.click('button:has-text("Создать ссылку")');
+  const link = await page.inputValue('.dx-share-link input');
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'studio-share.png') });
+  await page.click('.dx-seg button:has-text("Журнал")');
+  check('журнал: видно, кто что сделал', (await page.textContent('.dx-log')).includes('выдал доступ'));
+  await page.keyboard.press('Escape');
+
+  await guest.reload();
+  await guest.waitForSelector('.dx-proj', { timeout: 15_000 });
+  await guest.click('.dx-proj button >> nth=0');
+  await guest.waitForSelector('.dx-viewer-note', { timeout: 15_000 });
+  check(
+    'участник «только просмотр» видит проект, но не может писать агенту',
+    (await guest.locator('.dx-composer').count()) === 0 && (await guest.textContent('.dx-feed')).includes('hello.txt'),
+  );
+
+  await guest.click('button:has-text("Настройки")');
+  await guest.click('.dx-seg button:has-text("Аккаунт")');
+  await guest.waitForSelector('.dx-usage-row', { timeout: 10_000 });
+  check('вкладка «Аккаунт» показывает лимиты', (await guest.textContent('.dx-modal-body')).includes('из 300'));
+  if (process.env.E2E_SHOTS) await guest.screenshot({ path: join(process.env.E2E_SHOTS, 'studio-account.png') });
+  await guestCtx.close();
+
+  // Anyone with the link sees the conversation and the preview, without signing in.
+  const anonCtx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const anon = await anonCtx.newPage();
+  anon.on('pageerror', (e) => errors.push('ссылка: ' + e.message));
+  await anon.goto(link.replace(/^https?:\/\/[^/]+/, base));
+  await anon.waitForSelector('.dx-shared .dx-feed', { timeout: 15_000 });
+  check(
+    'ссылка для просмотра открывается без входа',
+    (await anon.textContent('.dx-feed')).includes('hello.txt') && (await anon.locator('.dx-shared-preview iframe').count()) === 1,
+  );
+  if (process.env.E2E_SHOTS) await anon.screenshot({ path: join(process.env.E2E_SHOTS, 'studio-shared.png') });
+  await anonCtx.close();
 
   check('без ошибок JavaScript на странице', errors.length === 0, errors.join(' | '));
 } catch (e) {

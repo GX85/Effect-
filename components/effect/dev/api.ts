@@ -5,7 +5,19 @@ export type ModelInfo = { id: string; name: string; tag: string; blurb: string; 
 export type ProviderInfo = { id: string; name: string; key?: string; configured: boolean; fromEnv: boolean };
 export type McpStatus = { name: string; status: 'connected' | 'error' | 'disabled'; tools: string[]; error?: string; transport: string };
 export type Status = { version: string; startedAt?: number; memoryMb?: number; models: ModelInfo[]; providers: ProviderInfo[]; mcp: McpStatus[]; previewPorts: string };
-export type Project = { id: string; name: string; created: number; updated: number; repo?: string; running?: boolean };
+export type Access = 'owner' | 'editor' | 'viewer';
+export type Project = { id: string; name: string; created: number; updated: number; repo?: string; running?: boolean; role?: Access; shared?: boolean };
+export type Limits = { turnsPerDay: number; diskMb: number; projects: number; commandSeconds: number };
+export type Me = {
+  user: { id: string; email: string | null; name: string; role: 'owner' | 'user'; created: number };
+  limits: Limits | null;
+  usage: { turnsToday: number; diskMb: number; projects: number };
+  sandbox: boolean;
+  commands: boolean;
+  signup: boolean;
+};
+export type Member = { id: string; email: string | null; name: string; role: Access };
+export type AuditEntry = { t: number; user: string; who: string; action: string; detail?: string };
 export type TreeEntry = { path: string; dir: boolean };
 export type Ev = Record<string, any> & { type: string };
 
@@ -71,6 +83,34 @@ export function portUrl(port: number): string {
 
 export function archiveUrl(projectId: string): string {
   const u = new URL(`${serverBase() || window.location.origin}/api/projects/${projectId}/archive`);
+  if (token()) u.searchParams.set('token', token());
+  return u.toString();
+}
+
+/** Whether this server lets people sign up. */
+export async function authConfig(url = ''): Promise<{ signup: boolean; sandbox: boolean }> {
+  const res = await fetch(url.replace(/\/$/, '') + '/api/auth/config');
+  if (!res.ok) throw new Error(`Ошибка ${res.status}`);
+  return res.json();
+}
+
+/** Sign in or sign up by email. On this origin the server sets a cookie; a server elsewhere
+ *  cannot, so its session token is kept for headers instead. */
+export async function emailAuth(kind: 'login' | 'signup', email: string, password: string, url = ''): Promise<void> {
+  const base = url.replace(/\/$/, '');
+  const res = await fetch(base + `/api/auth/${kind}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
+  const data = (await res.json().catch(() => ({}))) as { error?: string; token?: string };
+  if (!res.ok) throw new Error(data.error || `Ошибка ${res.status}`);
+  setServer(url, url ? data.token ?? '' : '');
+}
+
+export async function logout(): Promise<void> {
+  await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  setServer('', '');
+}
+
+export function exportUrl(): string {
+  const u = new URL(`${serverBase() || window.location.origin}/api/account/export`);
   if (token()) u.searchParams.set('token', token());
   return u.toString();
 }
